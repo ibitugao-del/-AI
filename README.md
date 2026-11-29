@@ -1,4 +1,4 @@
-# 人格形成型AI — Ver.0.2.1（UI試作）
+# 人格形成型AI — Ver.0.2.2（UI試作）
 
 Pixel 9aを主対象とするオフラインAndroid AI。Gemma-4-E2B-itをLiteRT-LMで端末内実行。初期人格は未形成。人格直接編集不可。現段階では自我や感情を実証するものではない。
 
@@ -13,7 +13,7 @@ Pixel 9aを主対象とするオフラインAndroid AI。Gemma-4-E2B-itをLiteRT
 - 以後の安定更新には利用者管理の署名鍵が必要。現状の試作はdebug署名。バックアップしてから更新する。
 
 ## ビルド
-GitHub ActionsのAndroid buildでpersonality-ai-v0.2.1-debugを取得。実機未検証。
+GitHub ActionsのAndroid buildでpersonality-ai-v0.2.2-debugを取得。実機未検証。
 
 ## モデル
 https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
@@ -21,3 +21,6 @@ https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm
 
 ## 0.2.1 UI改善
 会話の吹き出し、下部ナビ、独立した設定画面、処理中表示、初期指示の閲覧専用表示。会話・記憶分類用のシステム指示と保存形式は変更していない。会話画面は直近80件を表示し、記憶画面で全履歴を閲覧できる。今回も別applicationIdで旧版と併存する。Ver.0.2の記憶画面でバックアップしてから、新版の設定画面で復元できる。モデルは再導入が必要。署名鍵の固定は未解決。実機未検証。
+
+## 0.2.2
+会話・設定のみのナビゲーションに変更。記憶・人格の閲覧画面は削除したが、内部の記憶保存・検索・分類処理は維持。手動の記憶整理とバックアップ・復元は設定に残す。会話画面で過去の会話を追加表示可能。会話・分類用の指示は変更なし。0.2.1と同じapplicationIdだがdebug署名は固定されていないため、0.2.1をインストール済みの場合はバックアップし、更新可否を確認すること。旧0.2とは併存する。実機未検証。
