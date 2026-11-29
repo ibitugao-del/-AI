@@ -5,6 +5,10 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.content.res.ColorStateList
+import android.view.Gravity
+import android.view.inputmethod.InputMethodManager
 import android.os.Bundle
 import android.view.WindowInsets
 import android.view.WindowManager
@@ -46,6 +50,27 @@ class MainActivity : Activity() {
     private lateinit var restore: Button
     private lateinit var memoryQuery: EditText
     private var filter = ""
+    private lateinit var root: LinearLayout
+    private lateinit var header: TextView
+    private lateinit var controlsPanel: LinearLayout
+    private lateinit var composer: LinearLayout
+    private lateinit var dataPanel: LinearLayout
+    private lateinit var chatList: LinearLayout
+    private lateinit var chatScroll: ScrollView
+    private lateinit var progress: ProgressBar
+    private lateinit var tabs: List<Button>
+    private val bg = Color.rgb(16,20,27)
+    private val panel = Color.rgb(27,34,45)
+    private val border = Color.rgb(48,60,77)
+    private val accent = Color.rgb(155,201,192)
+    private val ink = Color.rgb(230,237,244)
+    private val muted = Color.rgb(162,176,194)
+    private fun rounded(color:Int, radius:Int=16, stroke:Int?=null): GradientDrawable =
+        GradientDrawable().apply { setColor(color); cornerRadius=dp(radius).toFloat(); if(stroke!=null) setStroke(dp(1),stroke) }
+    private fun layoutRow() = LinearLayout(this).apply { orientation=LinearLayout.HORIZONTAL; gravity=Gravity.CENTER_VERTICAL }
+    private fun layoutCol() = LinearLayout(this).apply { orientation=LinearLayout.VERTICAL }
+    private fun LinearLayout.addWeighted(v:View) = addView(v,LinearLayout.LayoutParams(0,-2,1f).apply { setMargins(dp(3),0,dp(3),0) })
+    private fun section(text:String) = label(text,12f).apply { setTextColor(accent); setTypeface(null,Typeface.BOLD); setPadding(dp(8),dp(14),dp(8),dp(6)) }
     private val system = """
         あなたは端末内で動作する言語モデルを利用した、人格形成型AIの試作個体です。
         初期状態では固有の名前、趣味、性格、価値観、ユーザーとの関係性は未形成です。
@@ -81,82 +106,166 @@ class MainActivity : Activity() {
 
     private fun dp(n: Int) = (n * resources.displayMetrics.density).toInt()
     private fun label(text: String, size: Float = 14f) = TextView(this).apply {
-        this.text = text; textSize = size; setTextColor(Color.rgb(225,229,238))
+        this.text = text; textSize = size; setTextColor(ink)
         setPadding(dp(8), dp(6), dp(8), dp(6))
     }
     private fun button(text: String, action: () -> Unit) = Button(this).apply {
-        this.text = text; isAllCaps = false; setOnClickListener { action() }
+        this.text = text; isAllCaps = false; textSize=13f; minHeight=dp(46); minimumHeight=dp(46)
+        setPadding(dp(10),dp(8),dp(10),dp(8))
+        setTextColor(ColorStateList(arrayOf(intArrayOf(-android.R.attr.state_enabled),intArrayOf()),intArrayOf(muted,ink)))
+        background=rounded(panel,14,border)
+        setOnClickListener { action() }
     }
     private fun buildUi() {
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(12),dp(10),dp(12),dp(8)); setBackgroundColor(Color.rgb(20,23,29))
-        }
+        root = layoutCol().apply { setPadding(dp(14),dp(8),dp(14),dp(8)); setBackgroundColor(bg) }
         if (android.os.Build.VERSION.SDK_INT >= 30) {
             root.setOnApplyWindowInsetsListener { v, insets ->
                 val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout())
                 val ime = insets.getInsets(WindowInsets.Type.ime())
-                v.setPadding(dp(12)+bars.left, dp(10)+bars.top, dp(12)+bars.right, dp(8)+maxOf(bars.bottom,ime.bottom))
+                v.setPadding(dp(14)+bars.left, dp(8)+bars.top, dp(14)+bars.right, dp(8)+maxOf(bars.bottom,ime.bottom))
                 insets
             }
         }
-        val title = label("名称未定", 24f).apply { setTypeface(null, Typeface.BOLD) }
-        root.addView(title)
-        root.addView(label("個体 0001  /  オフライン試作 0.2",12f))
-        status = label("準備中",13f); root.addView(status)
-        val controls = LinearLayout(this)
-        choose = button("モデルを選択") { selectModel() }
-        load = button("読み込み") { loadModel() }
-        controls.addView(choose, LinearLayout.LayoutParams(0,-2,1f)); controls.addView(load, LinearLayout.LayoutParams(0,-2,1f)); root.addView(controls)
-        cpu = Switch(this).apply { text = "CPUで実行（既定はGPU）"; setTextColor(Color.LTGRAY); setOnCheckedChangeListener { _, _ ->
-            if (!busy) { ready = false; setStatus("演算方式を変更しました。読み込んでください。") }
-        } }; root.addView(cpu)
-        val tabs = LinearLayout(this)
-        for ((i, name) in listOf("会話", "記憶", "人格").withIndex()) tabs.addView(button(name) { page = i; refresh() },LinearLayout.LayoutParams(0,-2,1f))
-        root.addView(tabs)
-        memoryQuery = EditText(this).apply { hint="記憶を検索"; setSingleLine(true); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+        val top=layoutRow()
+        val mark=label("◎",28f).apply { setTextColor(accent); gravity=Gravity.CENTER; background=rounded(panel,18,border) }
+        top.addView(mark,LinearLayout.LayoutParams(dp(50),dp(50)))
+        val identity=layoutCol()
+        header=label("名称未定",22f).apply { setTypeface(null,Typeface.BOLD); setPadding(dp(12),0,0,0) }
+        identity.addView(header)
+        identity.addView(label("個体 0001  •  オフライン試作 0.2.1",11f).apply { setTextColor(muted); setPadding(dp(12),dp(3),0,0) })
+        top.addView(identity,LinearLayout.LayoutParams(0,-2,1f)); root.addView(top)
+        status=label("準備中",12f).apply { setTextColor(accent); setPadding(dp(10),dp(9),dp(10),dp(9)) }
+        root.addView(status)
+        progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate=true; indeterminateTintList=ColorStateList.valueOf(accent); visibility=View.GONE }
+        root.addView(progress,LinearLayout.LayoutParams(-1,dp(3)))
+
+        val nav=layoutRow().apply { setPadding(0,dp(4),0,dp(8)) }
+        tabs=listOf("会話","記憶","人格","設定").mapIndexed { i,name -> button(name) {
+            page=i; (getSystemService(INPUT_METHOD_SERVICE) as InputMethodManager).hideSoftInputFromWindow(root.windowToken,0); root.clearFocus(); refresh()
+        }.also { nav.addWeighted(it) } }
+        // The nav stays at the bottom; the chat takes the remaining height.
+        memoryQuery=EditText(this).apply {
+            hint="記憶を検索"; setSingleLine(true); textSize=14f; setTextColor(ink); setHintTextColor(muted)
+            background=rounded(panel,14,border); setPadding(dp(14),dp(11),dp(14),dp(11))
             addTextChangedListener(object: android.text.TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { filter=s?.toString().orEmpty(); refresh() }
                 override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
-        root.addView(memoryQuery)
-        scroll = ScrollView(this).apply { isFillViewport = true }
-        content = label("",16f).apply { setLineSpacing(dp(4).toFloat(),1.05f); setTextIsSelectable(true) }
-        scroll.addView(content); root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        input = EditText(this).apply { hint="メッセージを入力"; maxLines=4; setSingleLine(false); setTextColor(Color.WHITE); setHintTextColor(Color.GRAY) }
-        root.addView(input,LinearLayout.LayoutParams(-1,-2))
-        send = button("送信") { sendMessage() }; root.addView(send)
-        organize = button("未整理の記憶をAIで整理") { organizeMemory() }; root.addView(organize)
-        val backupRow = LinearLayout(this)
-        export = button("バックアップ") { backup(false) }
-        restore = button("復元") { backup(true) }
-        backupRow.addView(export,LinearLayout.LayoutParams(0,-2,1f)); backupRow.addView(restore,LinearLayout.LayoutParams(0,-2,1f)); root.addView(backupRow)
-        reset = button("会話・記憶を削除") { confirmDelete() }; root.addView(reset)
-        setContentView(root)
+        root.addView(memoryQuery,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+        chatScroll=ScrollView(this).apply { isFillViewport=true; clipToPadding=false; setPadding(0,dp(4),0,dp(8)) }
+        chatList=layoutCol()
+        chatScroll.addView(chatList)
+        root.addView(chatScroll,LinearLayout.LayoutParams(-1,0,1f))
+        scroll=ScrollView(this).apply { isFillViewport=true }
+        val detail=layoutCol()
+        content=label("",15f).apply { setLineSpacing(dp(5).toFloat(),1.07f); setTextIsSelectable(true); background=rounded(panel,18) ; setPadding(dp(15),dp(14),dp(15),dp(14)) }
+        detail.addView(content)
+        controlsPanel=layoutCol()
+        controlsPanel.addView(section("モデル・処理方式"))
+        val modelRow=layoutRow()
+        choose=button("モデルを選択") { selectModel() }
+        load=button("読み込み") { loadModel() }
+        modelRow.addWeighted(choose); modelRow.addWeighted(load); controlsPanel.addView(modelRow)
+        cpu=Switch(this).apply {
+            text="CPUで実行（既定はGPU）"; setTextColor(ink); setPadding(dp(8),dp(12),dp(8),dp(12))
+            setOnCheckedChangeListener { _, _ -> if(!busy) { ready=false; refresh(); setStatus("演算方式を変更しました。読み込んでください。") } }
+        }
+        controlsPanel.addView(cpu)
+        controlsPanel.addView(section("データ管理"))
+        dataPanel=layoutCol()
+        val backupRow=layoutRow()
+        export=button("バックアップ") { backup(false) }
+        restore=button("復元") { backup(true) }
+        backupRow.addWeighted(export); backupRow.addWeighted(restore); dataPanel.addView(backupRow)
+        reset=button("会話・記憶を削除") { confirmDelete() }.apply { setTextColor(Color.rgb(240,157,154)) }
+        dataPanel.addView(reset); controlsPanel.addView(dataPanel)
+        controlsPanel.addView(section("AIに与えている初期指示（閲覧専用）"))
+        controlsPanel.addView(label(system,13f).apply { setTextIsSelectable(true); setLineSpacing(dp(3).toFloat(),1.05f); setPadding(dp(12),dp(12),dp(12),dp(12)); background=rounded(panel,14) })
+        controlsPanel.addView(label("会話ごとに直近の履歴・検索された過去の記憶・今回の発言を追加します。記憶整理では別の分類用指示を使用します。",12f).apply { setTextColor(muted) })
+        detail.addView(controlsPanel)
+        scroll.addView(detail)
+        root.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        organize=button("未整理の記憶をAIで整理") { organizeMemory() }
+        root.addView(organize,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(6) })
+        composer=layoutRow().apply { background=rounded(panel,20,border); setPadding(dp(6),dp(4),dp(6),dp(4)) }
+        input=EditText(this).apply {
+            hint="メッセージを入力"; minLines=1; maxLines=4; setSingleLine(false); textSize=15f; setTextColor(ink); setHintTextColor(muted); background=null; setPadding(dp(10),dp(10),dp(6),dp(10))
+        }
+        composer.addView(input,LinearLayout.LayoutParams(0,-2,1f))
+        send=button("送信") { sendMessage() }.apply { background=rounded(Color.rgb(40,75,75),16); minWidth=dp(64) }
+        composer.addView(send,LinearLayout.LayoutParams(dp(70),-2))
+        root.addView(composer,LinearLayout.LayoutParams(-1,-2).apply { topMargin=dp(4) })
+        root.addView(nav)
+        root.isFocusableInTouchMode=true
+        setContentView(root); root.requestFocus(); root.requestApplyInsets()
     }
-    private fun setStatus(s: String) { if (!destroyed && ::status.isInitialized) { status.text = s; refreshControls() } }
+    private fun setStatus(s: String) {
+        if(!destroyed && ::status.isInitialized) { status.text=s; refreshControls() }
+    }
     private fun refreshControls() {
-        if (!::send.isInitialized) return
-        send.isEnabled = ready && !busy && page == 0
-        choose.isEnabled = !busy; load.isEnabled = !busy && model.exists(); cpu.isEnabled = !busy
-        reset.isEnabled = !busy; input.visibility = if (page==0) View.VISIBLE else View.GONE
-        send.visibility = input.visibility; reset.visibility = if (page==1) View.VISIBLE else View.GONE
-        val memVisible = if(page==1) View.VISIBLE else View.GONE
-        memoryQuery.visibility = memVisible; organize.visibility = memVisible
-        export.visibility = memVisible; restore.visibility = memVisible
-        organize.isEnabled = ready && !busy && memory.pending()!=null
-        export.isEnabled = !busy; restore.isEnabled = !busy
+        if(!::send.isInitialized) return
+        send.isEnabled=ready && !busy && page==0
+        choose.isEnabled=!busy; load.isEnabled=!busy && model.exists(); cpu.isEnabled=!busy
+        reset.isEnabled=!busy; export.isEnabled=!busy; restore.isEnabled=!busy
+        val chat=page==0
+        composer.visibility=if(chat) View.VISIBLE else View.GONE
+        chatScroll.visibility=if(chat) View.VISIBLE else View.GONE
+        scroll.visibility=if(chat) View.GONE else View.VISIBLE
+        val memVisible=if(page==1) View.VISIBLE else View.GONE
+        memoryQuery.visibility=memVisible; organize.visibility=memVisible
+        controlsPanel.visibility=if(page==3) View.VISIBLE else View.GONE
+        organize.isEnabled=ready && !busy && memory.pending()!=null
+        progress.visibility=if(busy) View.VISIBLE else View.GONE
+        tabs.forEachIndexed { i,b ->
+            b.background=rounded(if(i==page) Color.rgb(39,70,70) else bg,13,if(i==page) accent else border)
+            b.setTextColor(if(i==page) accent else muted)
+        }
     }
     private fun refresh() {
-        if (destroyed || !::content.isInitialized) return
-        content.text = when(page) {
-            0 -> if(history.length()==0) "まだ会話はありません。\nモデルを読み込んで、話しかけてください。" else renderHistory(false)
-            1 -> memory.render(filter) + (if(filter.isBlank()) "\n\n【会話原文】\n" + renderHistory(true) else "")
-            else -> "個体 0001\n\n名前：未定\n性格：未形成\n価値観：未形成\n興味・趣味：未形成\n感情：未計測\n関係性：未形成\n内省記録：記憶画面に試験的な整理メモを表示\n\n人格は閲覧専用です。\nこの版には自律的な人格更新機能はまだありません。"
+        if(destroyed || !::content.isInitialized) return
+        if(page==0) {
+            renderChat()
+        } else {
+            content.text=when(page) {
+                1 -> memory.render(filter) + (if(filter.isBlank()) "\n\n【会話原文】\n"+renderHistory(true) else "")
+                2 -> "個体 0001\n\n名前：未定\n性格：未形成\n価値観：未形成\n興味・趣味：未形成\n感情：未計測\n関係性：未形成\n内省記録：記憶画面に試験的な整理メモを表示\n\n人格は閲覧専用です。\nこの版には自律的な人格更新機能はまだありません。"
+                else -> "端末内処理 • Ver.0.2.1\n\nモデルの導入・演算方式、会話データの管理ができます。人格の直接編集はできません。"
+            }
         }
         refreshControls()
-        if (page==0) scroll.post { scroll.fullScroll(View.FOCUS_DOWN) } else scroll.scrollTo(0,0)
+        if(page==0) chatScroll.post { chatScroll.fullScroll(View.FOCUS_DOWN) } else scroll.scrollTo(0,0)
+    }
+    private fun renderChat() {
+        chatList.removeAllViews()
+        if(!ready && !busy) {
+            val setup=layoutCol().apply { background=rounded(panel,18,border); setPadding(dp(12),dp(10),dp(12),dp(12)) }
+            setup.addView(label(if(model.exists()) "モデルを読み込む" else "AIモデルを導入する",16f).apply { setTypeface(null,Typeface.BOLD) })
+            setup.addView(label("会話を開始するには、端末内のモデルを読み込んでください。",13f).apply { setTextColor(muted) })
+            setup.addView(button(if(model.exists()) "読み込み" else "設定を開く") { if(model.exists()) loadModel() else { page=3; refresh() } })
+            chatList.addView(setup,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(14) })
+        }
+        if(history.length()==0) {
+            chatList.addView(label("まだ会話はありません。\nモデルの準備ができたら、自由に話しかけてください。",14f).apply { gravity=Gravity.CENTER; setTextColor(muted); setPadding(dp(10),dp(36),dp(10),dp(20)) })
+            return
+        }
+        val first=maxOf(0,history.length()-80)
+        if(first>0) chatList.addView(label("直近80件を表示しています。全履歴は記憶画面から確認できます。",12f).apply { setTextColor(muted) })
+        for(i in first until history.length()) {
+            val e=history.getJSONObject(i)
+            val user=e.optString("role")=="user"
+            val line=layoutCol().apply { gravity=if(user) Gravity.END else Gravity.START }
+            val author=label(if(user) "あなた" else "名称未定",11f).apply { setTextColor(muted); setPadding(dp(5),dp(3),dp(5),dp(4)) }
+            line.addView(author)
+            val bubble=label(e.optString("text"),15f).apply {
+                setTextIsSelectable(true); maxWidth=(resources.displayMetrics.widthPixels*0.80f).toInt()
+                setLineSpacing(dp(4).toFloat(),1.04f); setPadding(dp(14),dp(11),dp(14),dp(11))
+                background=rounded(if(user) Color.rgb(37,70,84) else panel,18,if(user) null else border)
+            }
+            line.addView(bubble,LinearLayout.LayoutParams(-2,-2))
+            chatList.addView(line,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(13) })
+        }
     }
     private fun renderHistory(withTime: Boolean): String = buildString {
         for(i in 0 until history.length()) {
@@ -236,7 +345,7 @@ class MainActivity : Activity() {
                 contentResolver.openInputStream(uri)?.use { src -> temp.outputStream().use { dst -> src.copyTo(dst,1024*1024) } } ?: error("ファイルを開けません")
                 require(temp.length()>1024*1024) { "モデルファイルが小さすぎます" }
                 android.system.Os.rename(temp.absolutePath, model.absolutePath)
-                ui { busy=false; setStatus("導入完了 • 読み込みを押してください") }
+                ui { busy=false; refresh(); setStatus("導入完了 • 読み込みを押してください") }
             } catch(e: Exception) { temp.delete(); ui { busy=false; setStatus("導入失敗: " + e.message) } }
         }
     }
@@ -251,7 +360,7 @@ class MainActivity : Activity() {
                 closeEngine()
                 next=Engine(EngineConfig(modelPath=model.absolutePath,backend=if(useCpu) Backend.CPU() else Backend.GPU(),cacheDir=cacheDir.absolutePath))
                 next.initialize(); engine=next
-                ui { busy=false; ready=true; setStatus("準備完了 • " + backendName + " • 端末内処理") }
+                ui { busy=false; ready=true; refresh(); setStatus("準備完了 • " + backendName + " • 端末内処理") }
             } catch(e: Exception) { try { next?.close() } catch(_:Exception) {} ; ui { busy=false; ready=false; setStatus("読み込み失敗: " + e.message) } }
         }
     }
@@ -317,7 +426,7 @@ class MainActivity : Activity() {
     }
     private fun confirmDelete() {
         if(busy) return
-        AlertDialog.Builder(this).setTitle("会話データを削除しますか？").setMessage("保存した会話は復元できません。モデルファイルは残ります。")
+        AlertDialog.Builder(this).setTitle("会話データを削除しますか？").setMessage("保存した会話と整理済みの記憶が削除されます。バックアップがない場合は復元できません。モデルファイルは残ります。")
             .setNegativeButton("キャンセル",null).setPositiveButton("削除") { _, _ ->
                 val previous=history; history=JSONArray()
                 try { save(); memory=MemoryBook(history); refresh(); setStatus("会話・記憶を削除しました") }

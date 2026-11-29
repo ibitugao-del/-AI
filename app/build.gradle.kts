@@ -3,11 +3,11 @@ android {
     namespace = "jp.local.personality"
     compileSdk = 36
     defaultConfig {
-        applicationId = "jp.local.personality.trial"
+        applicationId = "jp.local.personality.preview"
         minSdk = 29
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
         ndk { abiFilters += "arm64-v8a" }
     }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
