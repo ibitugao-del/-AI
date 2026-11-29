@@ -48,7 +48,7 @@ jobs:
           fi
       - uses: actions/upload-artifact@v4
         with:
-          name: personality-ai-v0.3.0-${{ steps.signing.outputs.mode }}
+          name: personality-ai-v0.3.1-${{ steps.signing.outputs.mode }}
           path: dist/personality-ai.apk
           if-no-files-found: error
           retention-days: 7

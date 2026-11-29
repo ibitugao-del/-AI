@@ -100,6 +100,7 @@ class MainActivity : Activity() {
     private lateinit var tabs: List<Button>
     private lateinit var nav: LinearLayout
     private lateinit var jump: Button
+    private lateinit var capture: Button
     private var keyboardVisible = false
     private var followLatest = true
     private fun bottom() = (chatList.height-chatScroll.height+chatScroll.paddingTop+chatScroll.paddingBottom).coerceAtLeast(0)
@@ -184,8 +185,13 @@ class MainActivity : Activity() {
         val identity=layoutCol()
         header=label("名称未定",19f).apply { setTypeface(null,Typeface.BOLD); setPadding(dp(12),0,0,0) }
         identity.addView(header)
-        identity.addView(label("個体 0001  •  オフライン試作 0.3",10f).apply { setTextColor(muted); setPadding(dp(12),dp(3),0,0) })
-        top.addView(identity,LinearLayout.LayoutParams(0,-2,1f)); root.addView(top)
+        identity.addView(label("個体 0001  •  オフライン試作 0.3.1",10f).apply { setTextColor(muted); setPadding(dp(12),dp(3),0,0) })
+        top.addView(identity,LinearLayout.LayoutParams(0,-2,1f))
+        capture=button("会話を画像化") { captureConversation() }.apply {
+            textSize=11f; contentDescription="すべての会話を画像で保存・共有"; setPadding(dp(8),dp(6),dp(8),dp(6))
+        }
+        top.addView(capture,LinearLayout.LayoutParams(-2,dp(46)))
+        root.addView(top)
         status=label("準備中",12f).apply { setTextColor(accent); setPadding(dp(8),dp(4),dp(8),dp(5)) }
         root.addView(status)
         progress=ProgressBar(this,null,android.R.attr.progressBarStyleHorizontal).apply { isIndeterminate=true; indeterminateTintList=ColorStateList.valueOf(accent); visibility=View.GONE }
@@ -290,6 +296,8 @@ class MainActivity : Activity() {
         choose.isEnabled=!busy; load.isEnabled=!busy && model.exists(); cpu.isEnabled=!busy
         reset.isEnabled=!busy; export.isEnabled=!busy; restore.isEnabled=!busy
         val chat=page==0
+        capture.visibility=if(chat) View.VISIBLE else View.GONE
+        capture.isEnabled=!busy && history.length()>0
         composer.visibility=if(chat) View.VISIBLE else View.GONE
         chatFrame.visibility=if(chat) View.VISIBLE else View.GONE
         nav.visibility=if(chat && keyboardVisible) View.GONE else View.VISIBLE
@@ -310,7 +318,7 @@ class MainActivity : Activity() {
         if(page==0) {
             renderChat()
         } else {
-            content.text="端末内処理 • Ver.0.3\n\nモデルの導入・演算方式、会話データの管理ができます。人格の直接編集はできません。"
+            content.text="端末内処理 • Ver.0.3.1\n\nモデルの導入・演算方式、会話データの管理ができます。人格の直接編集はできません。"
         }
         refreshControls()
         if(page==0) { if(stick) goLatest() else chatScroll.post { chatScroll.scrollTo(0,position); updateJump() } } else scroll.scrollTo(0,0)
@@ -478,6 +486,55 @@ class MainActivity : Activity() {
                 }
             } catch(e: Exception) { ui { busy=false; setStatus("生成失敗: " + e.message); refresh() } }
         }
+    }
+    private fun captureConversation() {
+        if(busy || history.length()==0) return
+        val count=history.length()
+        AlertDialog.Builder(this).setTitle("すべての会話を画像にしますか？")
+            .setMessage("最初から現在までの "+count+" 件を、読みやすいPNG画像に分けて端末に保存します。会話の内容が含まれます。共有先は保存後に自分で選べます。")
+            .setNegativeButton("キャンセル",null)
+            .setPositiveButton("画像を作成") { _, _ ->
+                if(busy) { setStatus("処理中です。完了後に再試行してください。"); return@setPositiveButton }
+                val name=memory.name() ?: "名称未定"
+                val messages=(0 until history.length()).map { i ->
+                    val e=history.getJSONObject(i)
+                    ChatImageExport.Message(e.optString("role")=="user",e.optString("text"),e.optLong("time"))
+                }
+                busy=true
+                setStatus("全会話の画像を作成中…")
+                val ctx=applicationContext
+                worker.execute {
+                    try {
+                        val uris=ChatImageExport.save(ctx,messages,name)
+                        ui {
+                            busy=false; lastActivity=android.os.SystemClock.elapsedRealtime()
+                            setStatus("会話画像を "+uris.size+" 枚保存しました")
+                            if(foreground) {
+                                AlertDialog.Builder(this).setTitle("画像の保存が完了しました")
+                                    .setMessage("全 "+messages.size+" 件の会話を "+uris.size+" 枚のPNGに保存しました。保存先：Pictures / PersonalityAI。共有する前に内容を確認してください。")
+                                    .setNegativeButton("閉じる",null)
+                                    .setPositiveButton("共有") { _, _ ->
+                                        if(uris.size>50) {
+                                            setStatus("画像が多いため、写真アプリから複数回に分けて共有してください")
+                                        } else {
+                                            try {
+                                                val intent=Intent(if(uris.size==1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
+                                                    type="image/png"
+                                                    if(uris.size==1) putExtra(Intent.EXTRA_STREAM,uris.first()) else putParcelableArrayListExtra(Intent.EXTRA_STREAM,ArrayList(uris))
+                                                    val clips=android.content.ClipData.newUri(contentResolver,"会話画像",uris.first())
+                                                    for(uri in uris.drop(1)) clips.addItem(android.content.ClipData.Item(uri))
+                                                    clipData=clips
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                startActivity(Intent.createChooser(intent,"会話画像を共有"))
+                                            } catch(e:Exception) { setStatus("共有できませんでした。写真アプリから共有してください。") }
+                                        }
+                                    }.show()
+                            }
+                        }
+                    } catch(e:Exception) { ui { busy=false; lastActivity=android.os.SystemClock.elapsedRealtime(); setStatus("画像の作成に失敗: "+e.message) } }
+                }
+            }.show()
     }
     private fun backup(importing:Boolean) {
         if(busy) return
