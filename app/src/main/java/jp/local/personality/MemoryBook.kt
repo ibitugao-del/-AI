@@ -33,6 +33,31 @@ class MemoryBook(private val history: JSONArray) {
         val e=history.getJSONObject(it)
         e.optString("role")=="user" && !e.has("memory")
     }
+    fun reflectionPending():Int? = (1 until history.length()).firstOrNull { i ->
+        val e=history.getJSONObject(i)
+        e.optString("role")=="assistant" && history.getJSONObject(i-1).optString("role")=="user" && !e.has("reflection")
+    }
+    fun reflectionCount():Int = (0 until history.length()).count { history.getJSONObject(it).has("reflection") }
+    fun name():String? {
+        for(i in 0 until history.length()) {
+            val n=history.getJSONObject(i).optJSONObject("reflection")?.optString("name").orEmpty()
+            if(n.isNotBlank()) return n
+        }
+        return null
+    }
+    fun personaContext():JSONObject {
+        val notes=JSONArray()
+        var remaining=1200
+        for(i in history.length()-1 downTo 0) {
+            val r=history.getJSONObject(i).optJSONObject("reflection") ?: continue
+            val item=JSONObject().put("experience",r.optInt("source")).put("interest",r.optString("interest")).put("value",r.optString("value")).put("insight",r.optString("insight"))
+            if(item.optString("interest").isBlank() && item.optString("value").isBlank() && item.optString("insight").isBlank()) continue
+            val length=item.toString().length
+            if(length>remaining || notes.length()>=8) break
+            notes.put(item); remaining-=length
+        }
+        return JSONObject().put("name",name() ?: JSONObject.NULL).put("tentativeReflectionsNewestFirst",notes)
+    }
     private fun grams(s:String):Set<String> {
         val normal=s.lowercase().replace(Regex("[\\p{P}\\p{Z}\\s]"),"")
         return if(normal.length<2) setOf(normal).filter { it.isNotBlank() }.toSet()

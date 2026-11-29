@@ -24,9 +24,31 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
       - run: sdkmanager --version
       - run: gradle --no-daemon :app:assembleDebug
+      - name: Sign with persistent key if configured
+        id: signing
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        shell: bash
+        run: |
+          set -eu
+          mkdir -p dist
+          if [[ -z "$KEYSTORE_B64" && -z "$KEYSTORE_PASSWORD" ]]; then
+            cp app/build/outputs/apk/debug/app-debug.apk dist/personality-ai.apk
+            echo "mode=debug" >> "$GITHUB_OUTPUT"
+          else
+            test -n "$KEYSTORE_B64" && test -n "$KEYSTORE_PASSWORD"
+            KEYFILE="$RUNNER_TEMP/personality-signing.p12"
+            trap 'rm -f "$KEYFILE"' EXIT
+            umask 077
+            printf '%s' "$KEYSTORE_B64" | base64 --decode > "$KEYFILE"
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign --ks "$KEYFILE" --ks-key-alias personality --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEYSTORE_PASSWORD --out dist/personality-ai.apk app/build/outputs/apk/debug/app-debug.apk
+            "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs dist/personality-ai.apk
+            echo "mode=signed" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/upload-artifact@v4
         with:
-          name: personality-ai-v0.2.3-debug
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: personality-ai-v0.3.0-${{ steps.signing.outputs.mode }}
+          path: dist/personality-ai.apk
           if-no-files-found: error
           retention-days: 7
